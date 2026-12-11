@@ -1,0 +1,491 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<style>
+  body {
+    margin: 0;
+    background: transparent;
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 100vh;
+    text-shadow: 0 2px 6px rgba(0, 0, 0, 0.95), 0 0 3px rgba(0, 0, 0, 1);
+  }
+  .overlay-card {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    background: transparent;
+    padding: 8px 12px;
+    color: white;
+    min-width: 270px;
+  }
+  .rank-icon {
+    width: 64px;
+    height: 64px;
+    object-fit: contain;
+    flex-shrink: 0;
+    filter: drop-shadow(0 0 10px rgba(255, 240, 160, 0.75)) drop-shadow(0 3px 6px rgba(0, 0, 0, 0.9));
+  }
+  .info {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+  }
+  .top-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 2px;
+  }
+  .rank-name {
+    font-size: 18px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: #ffffff;
+  }
+  .saldo-badge {
+    font-size: 13px;
+    font-weight: 700;
+    padding: 2px 7px;
+    border-radius: 5px;
+    text-shadow: none;
+  }
+  .positivo { background: rgba(34, 197, 94, 0.3); color: #4ade80; border: 1px solid rgba(34, 197, 94, 0.7); }
+  .negativo { background: rgba(239, 68, 68, 0.3); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.7); }
+
+  .rr-text {
+    font-size: 16px;
+    font-weight: 800;
+    color: #ffe680;
+    margin-bottom: 5px;
+  }
+  .bar-bg {
+    width: 100%;
+    height: 4px;
+    background: rgba(255, 255, 255, 0.3);
+    border-radius: 99px;
+    overflow: hidden;
+    margin-bottom: 6px;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.8);
+  }
+  .bar-fill {
+    height: 100%;
+    background: #ffe680;
+    width: 0%;
+    transition: width 0.5s ease;
+  }
+  .match-footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 13px;
+    font-weight: 700;
+  }
+  .map-win { color: #4ade80; text-transform: uppercase; }
+  .map-loss { color: #ef4444; text-transform: uppercase; }
+  .map-neutro { color: #ffffff; text-transform: uppercase; }
+  .posicao { background: rgba(0, 0, 0, 0.6); color: #ffe680; border: 1px solid rgba(255, 230, 128, 0.7); }
+  .coluna-elo { display: flex; flex-direction: column; align-items: center; gap: 4px; flex-shrink: 0; }
+  .coluna-elo:not(:has([style*="block"])) { display: none; }
+  .rr-linha { display: flex; align-items: center; gap: 8px; margin-bottom: 5px; }
+  .rr-linha .rr-text { margin-bottom: 0; }
+  .placar { display: flex; gap: 6px; }
+</style>
+</head>
+<body>
+
+<div class="overlay-card">
+  <div class="coluna-elo">
+    <img id="rankImg" class="rank-icon" src="" alt="Elo" style="display:none;">
+    <span id="posicao" class="saldo-badge posicao" style="display:none"></span>
+  </div>
+
+  <div class="info">
+    <div class="top-row">
+      <div id="rankName" class="rank-name">Carregando...</div>
+      <div id="saldoBadge" class="saldo-badge positivo">+0 RR</div>
+    </div>
+    <div class="rr-linha">
+      <div id="rankRR" class="rr-text">-- RR</div>
+    </div>
+    <div class="bar-bg">
+      <div id="rrBar" class="bar-fill"></div>
+    </div>
+    <div class="match-footer">
+      <span id="ultimoMapa" class="map-neutro">--</span>
+      <span class="placar"><span id="vitorias" class="saldo-badge positivo">V 0</span><span id="derrotas" class="saldo-badge negativo">D 0</span></span>
+    </div>
+    <div id="aviso" style="font-size:11px;color:#ffd166"></div>
+  </div>
+</div>
+
+<script>
+  // ===== CONTAS DO VALORANT (trocadas pelo chat: !overlay1 e !overlay2) =====
+  const CONTAS = {
+    1: { nome: "mula lolusco", tag: "nariz" },   // !overlay1
+    2: { nome: "moleculismos", tag: "nariz" }    // !overlay2
+  };
+  let contaAtual = 2;   // conta usada na primeira vez
+  try {
+    const salva = localStorage.getItem("overlayEloConta");
+    if (CONTAS[salva]) contaAtual = Number(salva);
+  } catch (e) {}
+  let NOME_RIOT = CONTAS[contaAtual].nome;
+  let TAG_RIOT  = CONTAS[contaAtual].tag;
+  // A chave NÃO fica no arquivo: ela vem no link, depois do # (ex.: .../#chave=HDEV-...)
+  const API_KEY   = (new URLSearchParams(location.hash.slice(1)).get("chave") || "").trim();
+  const REGIAO    = "br";
+
+  // Função para traduzir o nome do elo do inglês para o português
+  function traduzirElo(nomeIngles) {
+    if (!nomeIngles) return "Sem Elo";
+    const eloLower = nomeIngles.toLowerCase();
+
+    if (eloLower.includes("radiant")) return "Radiante";
+    if (eloLower.includes("immortal")) return eloLower.replace("immortal", "Imortal");
+    if (eloLower.includes("ascendant")) return eloLower.replace("ascendant", "Ascendente");
+    if (eloLower.includes("diamond")) return eloLower.replace("diamond", "Diamante");
+    if (eloLower.includes("platinum")) return eloLower.replace("platinum", "Platina");
+    if (eloLower.includes("gold")) return eloLower.replace("gold", "Ouro");
+    if (eloLower.includes("silver")) return eloLower.replace("silver", "Prata");
+    if (eloLower.includes("bronze")) return eloLower.replace("bronze", "Bronze");
+    if (eloLower.includes("iron")) return eloLower.replace("iron", "Ferro");
+    if (eloLower.includes("unrated")) return "Sem Ranque";
+
+    return nomeIngles;
+  }
+
+  let meuPuuid = null;
+
+  // A chave vai no endereço (sem cabeçalho extra, o que evita a pré-verificação CORS)
+  function buscar(url) {
+    const junta = url.includes("?") ? "&" : "?";
+    return fetch(url + junta + "api_key=" + encodeURIComponent(API_KEY.trim()));
+  }
+
+  function mostrarAviso(texto) {
+    document.getElementById("aviso").innerText = texto;
+  }
+
+  // Posição na tabela competitiva (só existe para quem está no ranking)
+  async function atualizarPosicao() {
+    if (!API_KEY) return;
+    const conta = contaAtual;
+    try {
+      const url = `https://api.henrikdev.xyz/valorant/v3/mmr/${REGIAO}/pc/${encodeURIComponent(NOME_RIOT)}/${encodeURIComponent(TAG_RIOT)}`;
+      const res = await buscar(url);
+      const dados = await res.json();
+      if (conta !== contaAtual) return;   // trocou de conta no meio do pedido
+      if (dados.status !== 200) return;   // mantém o último valor
+      const lugar = dados.data.current && dados.data.current.leaderboard_placement;
+      const el = document.getElementById("posicao");
+      if (lugar && lugar.rank > 0) {
+        el.innerText = `#${lugar.rank.toLocaleString("pt-BR")}`;
+        el.style.display = "inline-block";
+      } else {
+        el.style.display = "none";
+      }
+    } catch (erro) {
+      console.error("Erro ao buscar a posição:", erro);
+    }
+  }
+
+  async function atualizarOverlay() {
+    if (!API_KEY) { mostrarAviso("Falta a chave no link (#chave=...)"); return; }
+    const conta = contaAtual;
+    let ultimoHist = null;   // última partida do histórico de RR (reserva para o mapa e a cor)
+    try {
+      // 1. Busca MMR
+      const urlMMR = `https://api.henrikdev.xyz/valorant/v1/mmr/${REGIAO}/${encodeURIComponent(NOME_RIOT)}/${encodeURIComponent(TAG_RIOT)}`;
+      const resMMR = await buscar(urlMMR);
+      const dadosMMR = await resMMR.json();
+      if (conta !== contaAtual) return;
+
+      mostrarAviso("");
+      if (dadosMMR.status !== 200) {
+        mostrarAviso(`Erro da API: ${resMMR.status}`);
+        if (document.getElementById("rankName").innerText.startsWith("CARREGANDO")) {
+          document.getElementById("rankName").innerText = "Sem dados";
+        }
+      }
+
+      // Partidas recentes. As que nunca começaram (ex.: caiu na seleção de agente) vêm sem jogadores
+      let partidas = [];
+      const naoComecou = new Set();
+      const jogadoresDe = m => {
+        const p = m && m.players;
+        return Array.isArray(p) ? p : ((p && p.all_players) || []);
+      };
+      const idDe = m => {
+        const meta = (m && m.metadata) || {};
+        return meta.matchid || meta.match_id || (m && m.match_id) || null;
+      };
+      try {
+        const urlPartidas = `https://api.henrikdev.xyz/valorant/v3/matches/${REGIAO}/${encodeURIComponent(NOME_RIOT)}/${encodeURIComponent(TAG_RIOT)}?mode=competitive&size=10`;
+        const resPartidas = await buscar(urlPartidas);
+        const dadosPartidas = await resPartidas.json();
+        if (conta !== contaAtual) return;
+        if (dadosPartidas.status === 200 && Array.isArray(dadosPartidas.data)) {
+          partidas = dadosPartidas.data.filter(Boolean);
+          partidas.forEach(m => {
+            const id = idDe(m);
+            if (id && jogadoresDe(m).length === 0) naoComecou.add(id);
+          });
+        }
+      } catch (erro) {
+        console.warn("Não deu para ler as partidas:", erro);
+      }
+
+      // Partida que não começou: a API a registra no histórico com mapa "Unknown" e temporada "Unknown"
+      const naoJogada = h => !h || naoComecou.has(h.match_id) || h.season_id === "Unknown" ||
+        (h.map && (h.map.name === "Unknown" || h.map.id === ""));
+
+      if (dadosMMR.status === 200) {
+        const atual = dadosMMR.data;
+        meuPuuid = atual.puuid;
+        
+        // Aplica a tradução automática (ex: Immortal 3 vira Imortal 3)
+        const eloTraduzido = traduzirElo(atual.currenttierpatched);
+        document.getElementById("rankName").innerText = eloTraduzido;
+        
+        const rr = atual.ranking_in_tier !== undefined ? atual.ranking_in_tier : 0;
+        document.getElementById("rankRR").innerText = `${rr} RR`;
+        document.getElementById("rrBar").style.width = `${Math.min(rr, 100)}%`;
+
+        if (atual.images && atual.images.large) {
+          const img = document.getElementById("rankImg");
+          img.onload = () => img.style.display = "block";
+          img.onerror = () => {
+            img.onerror = () => img.style.display = "none";
+            img.src = atual.images.small;
+          };
+          img.src = atual.images.large;
+        }
+
+        // 2. Histórico de MMR (Saldo do dia a partir da meia-noite)
+        const urlHistory = `https://api.henrikdev.xyz/valorant/v1/mmr-history/${REGIAO}/${encodeURIComponent(NOME_RIOT)}/${encodeURIComponent(TAG_RIOT)}`;
+        const resHistory = await buscar(urlHistory);
+        const dadosHistory = await resHistory.json();
+        if (conta !== contaAtual) return;
+
+        if (dadosHistory.status === 200 && dadosHistory.data.length > 0) {
+          ultimoHist = dadosHistory.data.find(h => !naoJogada(h)) || null;
+          const hojeInicio = new Date();
+          hojeInicio.setHours(0, 0, 0, 0);
+          const timestampHoje = hojeInicio.getTime();
+
+          let saldoDoDia = 0;
+          let vitorias = 0;
+          let derrotas = 0;
+          for (let partida of dadosHistory.data) {
+            const dataPartidaMs = partida.date_raw ? partida.date_raw * 1000 : new Date(partida.date).getTime();
+            if (dataPartidaMs >= timestampHoje) {
+              const mudanca = partida.mmr_change_to_last_game || 0;
+              saldoDoDia += mudanca;
+              if (!naoJogada(partida)) {   // RR entra no saldo, mas não vira V/D
+                if (mudanca > 0) vitorias++;
+                if (mudanca < 0) derrotas++;
+              }
+            }
+          }
+
+          document.getElementById("vitorias").innerText = `V ${vitorias}`;
+          document.getElementById("derrotas").innerText = `D ${derrotas}`;
+
+          const badge = document.getElementById("saldoBadge");
+          if (saldoDoDia >= 0) {
+            badge.innerText = `+${saldoDoDia} RR`;
+            badge.className = "saldo-badge positivo";
+          } else {
+            badge.innerText = `${saldoDoDia} RR`;
+            badge.className = "saldo-badge negativo";
+          }
+        }
+      }
+
+      // 3. Último mapa jogado (ignora partida que não começou)
+      let nomeMapa = null;
+      let classe = "map-neutro";
+      try {
+        const ultima = partidas.find(m => jogadoresDe(m).length > 0);
+        if (ultima) {
+          const meta = ultima.metadata || {};
+          nomeMapa = (meta.map && meta.map.name) || (typeof meta.map === "string" ? meta.map : null);
+
+          const eu = jogadoresDe(ultima).find(j => j && (
+            (meuPuuid && j.puuid === meuPuuid) ||
+            (String(j.name || "").toLowerCase() === NOME_RIOT.toLowerCase() &&
+             String(j.tag || "").toLowerCase() === TAG_RIOT.toLowerCase())));
+          const meuTime = eu ? String(eu.team || eu.team_id || "").toLowerCase() : "";
+
+          const times = ultima.teams;
+          let time = null;
+          if (meuTime && Array.isArray(times)) time = times.find(t => String(t.team_id || "").toLowerCase() === meuTime);
+          else if (meuTime && times) time = times[meuTime];
+
+          if (time) {
+            const venceu = time.has_won !== undefined ? time.has_won : time.won;
+            const empate = typeof time.rounds_won === "number" && time.rounds_won === time.rounds_lost;
+            if (venceu === true) classe = "map-win";
+            else if (venceu === false && !empate) classe = "map-loss";
+          }
+        }
+      } catch (erro) {
+        console.warn("Não deu para ler a última partida:", erro);
+      }
+
+      // Reserva: se a partida não trouxe o resultado, usa a variação de RR da última partida
+      if (classe === "map-neutro" && ultimoHist) {
+        const mudanca = ultimoHist.mmr_change_to_last_game || 0;
+        if (mudanca > 0) classe = "map-win";
+        else if (mudanca < 0) classe = "map-loss";
+      }
+      if (!nomeMapa && ultimoHist && ultimoHist.map) nomeMapa = ultimoHist.map.name || null;
+
+      if (nomeMapa) {
+        const mapaEl = document.getElementById("ultimoMapa");
+        mapaEl.innerText = nomeMapa;
+        mapaEl.className = classe;
+      }
+
+    } catch (erro) {
+      console.error("Erro ao atualizar dados:", erro);
+      mostrarAviso(erro.message === "Failed to fetch"
+        ? "Sem acesso à API. Abra no OBS ou Chrome."
+        : "Erro: " + erro.message);
+    }
+  }
+
+  // ===== COMANDOS NO CHAT DA TWITCH =====
+  //  !o         -> liga/desliga (também aceita: !o on / !o off)
+  //  !overlay1  -> mostra a conta 1
+  //  !overlay2  -> mostra a conta 2
+  const CANAIS_TWITCH = ["lulavlr", "rezendevir"];   // canais da Twitch onde os comandos valem, sem o #
+  const AUTORIZADOS  = ["lulavlr", "rezendevir"];   // quem pode usar (além do dono do canal)
+  const TODOS_OS_MODS = false;      // true = qualquer moderador também pode
+  const CHAVE_ESTADO = "overlayEloVisivel";
+
+  const cartao = document.querySelector(".overlay-card");
+  let visivel = true;
+  try { visivel = localStorage.getItem(CHAVE_ESTADO) !== "0"; } catch (e) {}
+
+  function aplicarVisibilidade() {
+    cartao.style.display = visivel ? "flex" : "none";
+    try { localStorage.setItem(CHAVE_ESTADO, visivel ? "1" : "0"); } catch (e) {}
+  }
+  aplicarVisibilidade();
+
+  function trocarConta(numero) {
+    if (!CONTAS[numero] || numero === contaAtual) return;
+    contaAtual = numero;
+    NOME_RIOT = CONTAS[numero].nome;
+    TAG_RIOT  = CONTAS[numero].tag;
+    meuPuuid = null;
+    try { localStorage.setItem("overlayEloConta", String(numero)); } catch (e) {}
+
+    // limpa a tela para não misturar dados das duas contas
+    document.getElementById("rankName").innerText = "Carregando...";
+    document.getElementById("rankRR").innerText = "-- RR";
+    document.getElementById("rrBar").style.width = "0%";
+    const saldo = document.getElementById("saldoBadge");
+    saldo.innerText = "+0 RR"; saldo.className = "saldo-badge positivo";
+    document.getElementById("vitorias").innerText = "V 0";
+    document.getElementById("derrotas").innerText = "D 0";
+    const mapa = document.getElementById("ultimoMapa");
+    mapa.innerText = "--"; mapa.className = "map-neutro";
+    document.getElementById("rankImg").style.display = "none";
+    document.getElementById("posicao").style.display = "none";
+    mostrarAviso("");
+
+    atualizarOverlay();
+    atualizarPosicao();
+  }
+
+  function tratarMensagem(usuario, tags, texto) {
+    const partes = texto.trim().toLowerCase().split(/\s+/);
+    const comando = partes[0];
+    if (comando !== "!o" && !/^!overlay\d+$/.test(comando)) return;
+
+    const emblemas = tags["badges"] || "";
+    const autorizado = emblemas.includes("broadcaster/") ||
+      AUTORIZADOS.includes(usuario) ||
+      (TODOS_OS_MODS && (tags["mod"] === "1" || emblemas.includes("moderator/")));
+    if (!autorizado) return;
+
+    if (comando === "!o") {
+      if (partes[1] === "on" || partes[1] === "ligar") visivel = true;
+      else if (partes[1] === "off" || partes[1] === "desligar") visivel = false;
+      else visivel = !visivel;
+    } else {
+      const numero = Number(comando.replace("!overlay", ""));
+      if (!CONTAS[numero]) return;
+      trocarConta(numero);
+      visivel = true;   // trocar de conta também mostra o overlay
+    }
+    aplicarVisibilidade();
+  }
+
+  function conectarChat() {
+    const canais = CANAIS_TWITCH.map(c => c.trim().replace(/^#/, "").toLowerCase()).filter(Boolean);
+    if (!canais.length) return;   // sem canal: o overlay fica sempre visível
+    const ws = new WebSocket("wss://irc-ws.chat.twitch.tv:443");
+    ws.onopen = () => {
+      ws.send("CAP REQ :twitch.tv/tags");
+      ws.send("PASS SCHMOOPIIE");
+      ws.send("NICK justinfan" + Math.floor(10000 + Math.random() * 89999));
+      ws.send("JOIN " + canais.map(c => "#" + c).join(","));
+    };
+    ws.onmessage = evento => {
+      for (const linha of String(evento.data).split("\r\n")) {
+        if (linha.startsWith("PING")) { ws.send("PONG :tmi.twitch.tv"); continue; }
+        if (!linha.includes(" PRIVMSG #")) continue;
+        const tags = {};
+        if (linha.startsWith("@")) {
+          linha.slice(1, linha.indexOf(" ")).split(";").forEach(t => {
+            const i = t.indexOf("="); tags[t.slice(0, i)] = t.slice(i + 1);
+          });
+        }
+        const quem = linha.match(/^(?:@\S+ )?:([^!\s]+)!/);
+        const usuario = quem ? quem[1].toLowerCase() : "";
+        const texto = linha.slice(linha.indexOf(" :", linha.indexOf("PRIVMSG")) + 2);
+        tratarMensagem(usuario, tags, texto);
+      }
+    };
+    ws.onclose = () => setTimeout(conectarChat, 5000);   // reconecta sozinho
+    ws.onerror = () => ws.close();
+  }
+  conectarChat();
+
+  // Se o link mudar com a página aberta, recarrega
+  window.addEventListener("hashchange", () => location.reload());
+
+  // Se o arquivo hospedado for atualizado, a página se recarrega sozinha
+  const VERIFICAR_ARQUIVO_A_CADA = 10 * 60 * 1000;   // 10 minutos
+  if (location.protocol.startsWith("http")) {
+    let versaoInicial = null;
+    const verificarArquivo = async () => {
+      try {
+        const r = await fetch(location.pathname + "?v=" + Date.now(), { cache: "no-store" });
+        if (!r.ok) return;
+        const texto = await r.text();
+        if (versaoInicial === null) versaoInicial = texto;
+        else if (texto !== versaoInicial) location.reload();
+      } catch (e) {}
+    };
+    verificarArquivo();
+    setInterval(verificarArquivo, VERIFICAR_ARQUIVO_A_CADA);
+  }
+
+  atualizarOverlay();
+  atualizarPosicao();
+  setInterval(atualizarOverlay, 120000);
+  setInterval(atualizarPosicao, 120000);
+</script>
+
+</body>
+</html>
