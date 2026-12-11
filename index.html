@@ -362,7 +362,7 @@
   }
 
   // ===== COMANDOS NO CHAT DA TWITCH =====
-  //  !o         -> liga/desliga (também aceita: !o on / !o off)
+  //  !overlay   -> liga/desliga (também aceita: !overlay on / !overlay off)
   //  !overlay1  -> mostra a conta 1
   //  !overlay2  -> mostra a conta 2
   const CANAIS_TWITCH = ["lulavlr", "rezendevir"];   // canais da Twitch onde os comandos valem, sem o #
@@ -409,7 +409,7 @@
   function tratarMensagem(usuario, tags, texto) {
     const partes = texto.trim().toLowerCase().split(/\s+/);
     const comando = partes[0];
-    if (comando !== "!o" && !/^!overlay\d+$/.test(comando)) return;
+    if (comando !== "!overlay" && !/^!overlay\d+$/.test(comando)) return;
 
     const emblemas = tags["badges"] || "";
     const autorizado = emblemas.includes("broadcaster/") ||
@@ -417,7 +417,7 @@
       (TODOS_OS_MODS && (tags["mod"] === "1" || emblemas.includes("moderator/")));
     if (!autorizado) return;
 
-    if (comando === "!o") {
+    if (comando === "!overlay") {
       if (partes[1] === "on" || partes[1] === "ligar") visivel = true;
       else if (partes[1] === "off" || partes[1] === "desligar") visivel = false;
       else visivel = !visivel;
