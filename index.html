@@ -130,7 +130,7 @@
     1: { nome: "mula lolusco", tag: "nariz" },   // !overlay1
     2: { nome: "moleculismos", tag: "nariz" }    // !overlay2
   };
-  let contaAtual = 2;   // conta usada na primeira vez
+  let contaAtual = 1;   // conta padrão (usada na primeira vez ou se a memória for apagada)
   try {
     const salva = localStorage.getItem("overlayEloConta");
     if (CONTAS[salva]) contaAtual = Number(salva);
