@@ -409,8 +409,8 @@
     atualizarPosicao();
   }
 
-  // O áudio pode ser acionado apenas no chat do canal lulavlr.
-  // No overlay, somente lulavlr e rezendevir podem disparar o som.
+  // Os comandos de áudio podem ser acionados nos chats dos canais lulavlr e rezendevir.
+  // Somente lulavlr e rezendevir podem disparar os sons.
   const audioForro = document.getElementById("forroAudio");
   const audioForro2 = document.getElementById("forro2Audio");
   function tocarAudio(audio) {
@@ -433,7 +433,7 @@
 
     // Comando de áudio isolado: não depende de o card do overlay estar visível.
     if (comando === "!forro" || comando === "!forro2") {
-      if (canal === "lulavlr" && (usuario === "lulavlr" || usuario === "rezendevir")) {
+      if (CANAIS_TWITCH.includes(canal) && (usuario === "lulavlr" || usuario === "rezendevir")) {
         tocarAudio(comando === "!forro" ? audioForro : audioForro2);
       }
       return;
