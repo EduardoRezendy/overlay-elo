@@ -430,34 +430,23 @@
   const videoDanca = document.getElementById("danca");
   videoDanca.muted = true;
   let atual = null;
-  let larguraCartao = 310, alturaCartao = 102;
+  let alturaCartao = 102;
 
   function posicionarDanca() {
+    // A dança fica fora do fluxo do cartão e acompanha a borda inferior dele.
     const r = cartao.getBoundingClientRect();
-    if (r.width && r.height) {
-      larguraCartao = r.width;
-      alturaCartao = r.height;
-    }
-    const w = innerWidth, h = innerHeight;
+    const exibido = r.width > 0 && r.height > 0;
+    if (exibido) alturaCartao = r.height;
+    const centro = exibido ? r.left + r.width / 2 : innerWidth / 2;
+    const base = exibido ? r.bottom : (innerHeight + alturaCartao) / 2;
+    const topo = Math.ceil(base) + 4;
     const proporcao = 448 / 480;
-    let x = (w + larguraCartao) / 2 + 4;
-    let y = Math.max(0, (h - alturaCartao) / 2);
-    let altura = Math.min(250, h - y, (w - x - 3) / proporcao);
-    // Em uma fonte estreita, aproveita o espaço livre abaixo do elo.
-    const abaixo = (h - alturaCartao) / 2 - 4;
-    if (altura < 100 && abaixo > altura) {
-      altura = Math.min(250, abaixo, w / proporcao);
-      x = (w - altura * proporcao) / 2;
-      y = (h + alturaCartao) / 2 + 4;
-    }
-    if (altura < 1) {
-      altura = Math.min(h, w / proporcao, 250);
-      x = w - altura * proporcao;
-      y = h - altura;
-    }
+    const larguraLivre = 2 * Math.min(centro, innerWidth - centro);
+    const altura = Math.max(0, Math.min(250, innerHeight - topo, larguraLivre / proporcao));
+    const largura = altura * proporcao;
     Object.assign(videoDanca.style, {
-      left: x + "px", top: y + "px",
-      width: altura * proporcao + "px", height: altura + "px"
+      left: (centro - largura / 2) + "px", top: topo + "px",
+      width: largura + "px", height: altura + "px"
     });
   }
   window.addEventListener("resize", posicionarDanca);
